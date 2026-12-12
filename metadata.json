@@ -1,0 +1,6 @@
+{
+  "name": "BScanner",
+  "description": "Smart document scanner with automatic perspective straightening, auto-cropping, text clarity enhancement, sharpening, and PDF export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

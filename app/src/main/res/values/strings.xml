@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">BScanner</string>
+    <string name="cd_app_logo">BScanner logo</string>
+    <string name="cd_camera_scan">Open document camera scanner</string>
+    <string name="cd_import_photo">Import photos from gallery</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_more_options">More options</string>
+    <string name="cd_search_docs">Search scanned documents</string>
+    <string name="cd_compare_original">Compare original and enhanced document</string>
+    <string name="cd_rotate_page">Rotate page 90 degrees</string>
+    <string name="cd_adjust_crop">Adjust document crop corners</string>
+    <string name="cd_retake_page">Retake or add page</string>
+    <string name="cd_save_pdf">Save document as PDF</string>
+    <string name="cd_share_doc">Share document</string>
+    <string name="cd_delete_doc">Delete document</string>
+    <string name="cd_toggle_flash">Toggle camera flash</string>
+    <string name="cd_capture_shutter">Capture document page</string>
+</resources>
