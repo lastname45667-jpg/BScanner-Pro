@@ -282,7 +282,7 @@ class BScannerViewModel(application: Application) : AndroidViewModel(application
                 thumbOutPath = newThumbFile.absolutePath,
                 autoCropStraighten = true,
                 autoEnhanceClarity = true,
-                autoSharpenText = currentSettings.autoSharpenText,
+                autoSharpenText = current.autoSharpened,
                 filter = filter,
                 customQuad = current.quad,
                 rotationDegrees = current.rotationDegrees
@@ -307,7 +307,6 @@ class BScannerViewModel(application: Application) : AndroidViewModel(application
         val newRot = (current.rotationDegrees + 90) % 360
         viewModelScope.launch {
             _session.update { it.copy(isProcessing = true) }
-            val currentSettings = settings.value
             val workDir = File(appContext.filesDir, "pages").apply { mkdirs() }
             val newEnhFile = File(workDir, "${current.id}_${System.currentTimeMillis()}_enh.jpg")
             val newThumbFile = File(workDir, "${current.id}_${System.currentTimeMillis()}_thumb.jpg")
@@ -318,7 +317,7 @@ class BScannerViewModel(application: Application) : AndroidViewModel(application
                 thumbOutPath = newThumbFile.absolutePath,
                 autoCropStraighten = true,
                 autoEnhanceClarity = true,
-                autoSharpenText = currentSettings.autoSharpenText,
+                autoSharpenText = current.autoSharpened,
                 filter = current.filter,
                 customQuad = current.quad,
                 rotationDegrees = newRot
@@ -344,7 +343,6 @@ class BScannerViewModel(application: Application) : AndroidViewModel(application
         val ordered = DocumentProcessor.orderNormalizedQuad(newQuad)
         viewModelScope.launch {
             _session.update { it.copy(isProcessing = true, isCropAdjustMode = false) }
-            val currentSettings = settings.value
             val workDir = File(appContext.filesDir, "pages").apply { mkdirs() }
             val newEnhFile = File(workDir, "${current.id}_${System.currentTimeMillis()}_enh.jpg")
             val newThumbFile = File(workDir, "${current.id}_${System.currentTimeMillis()}_thumb.jpg")
@@ -355,7 +353,7 @@ class BScannerViewModel(application: Application) : AndroidViewModel(application
                 thumbOutPath = newThumbFile.absolutePath,
                 autoCropStraighten = true,
                 autoEnhanceClarity = true,
-                autoSharpenText = currentSettings.autoSharpenText,
+                autoSharpenText = current.autoSharpened,
                 filter = current.filter,
                 customQuad = ordered,
                 rotationDegrees = current.rotationDegrees
@@ -373,6 +371,51 @@ class BScannerViewModel(application: Application) : AndroidViewModel(application
             }
             refreshFilterThumbnailsForPage(updatedPage)
         }
+    }
+
+    fun toggleCurrentPageSharpen() {
+        val current = _session.value.currentPage ?: return
+        val idx = _session.value.currentPageIndex
+        val nextSharpen = !current.autoSharpened
+        viewModelScope.launch {
+            _session.update { it.copy(isProcessing = true, isComparingOriginal = false) }
+            val workDir = File(appContext.filesDir, "pages").apply { mkdirs() }
+            val newEnhFile = File(workDir, "${current.id}_${System.currentTimeMillis()}_enh.jpg")
+            val newThumbFile = File(workDir, "${current.id}_${System.currentTimeMillis()}_thumb.jpg")
+
+            DocumentProcessor.processDocumentFull(
+                originalPath = current.originalPath,
+                enhancedOutPath = newEnhFile.absolutePath,
+                thumbOutPath = newThumbFile.absolutePath,
+                autoCropStraighten = true,
+                autoEnhanceClarity = true,
+                autoSharpenText = nextSharpen,
+                filter = current.filter,
+                customQuad = current.quad,
+                rotationDegrees = current.rotationDegrees
+            )
+
+            val updatedPage = current.copy(
+                enhancedPath = newEnhFile.absolutePath,
+                previewThumbPath = newThumbFile.absolutePath,
+                autoSharpened = nextSharpen
+            )
+            _session.update { state ->
+                val list = state.pages.toMutableList()
+                if (idx in list.indices) list[idx] = updatedPage
+                state.copy(pages = list, isProcessing = false)
+            }
+            refreshFilterThumbnailsForPage(updatedPage)
+        }
+    }
+
+    fun autoDetectCurrentQuad(): List<Point2D>? {
+        val current = _session.value.currentPage ?: return null
+        val bmp = DocumentProcessor.decodeSampledBitmapFromFile(current.originalPath, maxDim = 1200)
+            ?: return null
+        val detected = DocumentProcessor.detectDocumentQuadOpenCv(bmp)
+        bmp.recycle()
+        return detected
     }
 
     fun deleteCurrentPage() {

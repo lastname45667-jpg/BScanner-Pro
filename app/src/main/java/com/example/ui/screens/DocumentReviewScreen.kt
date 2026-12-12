@@ -85,6 +85,9 @@ import java.io.File
 import kotlin.math.hypot
 import kotlin.math.min
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.material.icons.rounded.Deblur
+
 @Composable
 fun DocumentReviewScreen(
     session: ScanSessionState,
@@ -92,6 +95,8 @@ fun DocumentReviewScreen(
     onSelectPage: (Int) -> Unit,
     onApplyFilter: (EnhanceFilter) -> Unit,
     onToggleCompare: () -> Unit,
+    onToggleSharpen: () -> Unit,
+    onAutoDetectQuad: () -> List<Point2D>?,
     onRotatePage: () -> Unit,
     onToggleCropMode: (Boolean) -> Unit,
     onConfirmCropQuad: (List<Point2D>) -> Unit,
@@ -196,12 +201,12 @@ fun DocumentReviewScreen(
                 InteractiveCropQuadOverlay(
                     originalPath = page.originalPath,
                     initialQuad = page.quad,
+                    onAutoDetect = onAutoDetectQuad,
                     onCancel = { onToggleCropMode(false) },
                     onConfirm = onConfirmCropQuad
                 )
             } else {
                 val displayPath = if (session.isComparingOriginal) page.originalPath else page.enhancedPath
-                val displayFile = File(displayPath)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -209,15 +214,21 @@ fun DocumentReviewScreen(
                         .background(Color(0xFF152724)),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (displayFile.exists()) {
-                        Image(
-                            painter = rememberAsyncImagePainter(displayFile),
-                            contentDescription = "Scanned document preview",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(6.dp)
-                        )
+                    Crossfade(
+                        targetState = displayPath,
+                        label = "document_compare_crossfade"
+                    ) { targetPath ->
+                        val displayFile = File(targetPath)
+                        if (displayFile.exists()) {
+                            Image(
+                                painter = rememberAsyncImagePainter(displayFile),
+                                contentDescription = "Scanned document preview",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(6.dp)
+                            )
+                        }
                     }
 
                     // Auto-processed badge at top-left
@@ -337,29 +348,57 @@ fun DocumentReviewScreen(
                     }
                 }
 
-                // Compare Original vs Enhanced Toggle
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(
-                            if (session.isComparingOriginal) AmberAccent else Color.White.copy(alpha = 0.14f)
-                        )
-                        .clickable(onClick = onToggleCompare)
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                        .testTag("review_compare_button")
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.Compare,
-                            contentDescription = stringResource(R.string.cd_compare_original),
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = if (session.isComparingOriginal) "Enhanced" else "Compare",
-                            style = MaterialTheme.typography.labelMedium.copy(color = Color.White)
-                        )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Sharpen Text Clarity quick toggle
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                if (page.autoSharpened) EmeraldAccent else Color.White.copy(alpha = 0.14f)
+                            )
+                            .clickable(enabled = !session.isProcessing, onClick = onToggleSharpen)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .testTag("review_sharpen_button")
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.Deblur,
+                                contentDescription = "Toggle document sharpening",
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Sharp",
+                                style = MaterialTheme.typography.labelMedium.copy(color = Color.White)
+                            )
+                        }
+                    }
+
+                    // Compare Original vs Enhanced Toggle
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                if (session.isComparingOriginal) AmberAccent else Color.White.copy(alpha = 0.14f)
+                            )
+                            .clickable(onClick = onToggleCompare)
+                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                            .testTag("review_compare_button")
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.Compare,
+                                contentDescription = stringResource(R.string.cd_compare_original),
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (session.isComparingOriginal) "Enhanced" else "Compare",
+                                style = MaterialTheme.typography.labelMedium.copy(color = Color.White)
+                            )
+                        }
                     }
                 }
             }
@@ -552,6 +591,7 @@ private fun ReviewBottomAction(
 private fun InteractiveCropQuadOverlay(
     originalPath: String,
     initialQuad: List<Point2D>,
+    onAutoDetect: () -> List<Point2D>?,
     onCancel: () -> Unit,
     onConfirm: (List<Point2D>) -> Unit
 ) {
@@ -670,10 +710,17 @@ private fun InteractiveCropQuadOverlay(
             TextButton(onClick = onCancel) {
                 Text("Cancel", color = Color.White)
             }
-            Text(
-                text = "Drag corners to adjust",
-                style = MaterialTheme.typography.bodyMedium.copy(color = Color.White.copy(alpha = 0.78f))
-            )
+            TextButton(
+                onClick = {
+                    val auto = onAutoDetect()
+                    if (auto != null && auto.size == 4) {
+                        corners.clear()
+                        corners.addAll(auto)
+                    }
+                }
+            ) {
+                Text("Auto Detect", color = AmberAccent)
+            }
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(18.dp))
